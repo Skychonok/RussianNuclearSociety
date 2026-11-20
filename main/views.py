@@ -20,6 +20,13 @@ from .models import Article, Comment, Category, Tag, Page, Event, BugReport
 from .forms import ArticleForm, CategoryForm, TagForm, ArticleSearchForm, ArticlePublishForm, UserProfileForm, BugReportForm
 
 
+from django.db import connection
+try:
+    from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
+except Exception:
+    SearchQuery = SearchRank = SearchVector = None
+
+
 def search_view(request):
     query = request.GET.get('q', '')
     results =[]
@@ -158,42 +165,84 @@ class ArticleAuthorOrManagerMixin(UserPassesTestMixin):
         return obj.can_edit(self.request.user)
 
 
-# Article Views
 class ArticleListView(ListView):
-    """List view for articles."""
+    """List view for articles with search, filtering and sorting."""
     model = Article
     template_name = 'articles/article_list.html'
     context_object_name = 'articles'
     paginate_by = 10
-    
+
     def get_queryset(self):
-        queryset = Article.objects.published().select_related('author', 'category').prefetch_related('tags')
-        
-        # Handle search
-        search_form = ArticleSearchForm(self.request.GET)
+        # published_only: если форма отправлена без галочки — показываем все,
+        # включая черновики (логично для авторизованных авторов).
+        published_only = self.request.GET.get('published_only') in (None, '', 'on', 'true', 'True')
+        if self.request.GET and not published_only:
+            queryset = Article.objects.all()
+        else:
+            queryset = Article.objects.published()
+
+        queryset = queryset.select_related('author', 'category').prefetch_related('tags')
+
+        search_form = ArticleSearchForm(self.request.GET or None)
         if search_form.is_valid():
-            query = search_form.cleaned_data.get('query')
-            category = search_form.cleaned_data.get('category')
-            tag = search_form.cleaned_data.get('tag')
-            
-            if query:
-                queryset = queryset.filter(
-                    Q(title__icontains=query) |
-                    Q(excerpt__icontains=query) |
-                    Q(content__icontains=query)
-                )
-            
+            data = search_form.cleaned_data
+            query = (data.get('query') or '').strip()
+            category = data.get('category')
+            tag = data.get('tag')
+            sort_by = data.get('sort_by') or '-published_at'
+            date_from = data.get('date_from')
+            date_to = data.get('date_to')
+
             if category:
                 queryset = queryset.filter(category=category)
-                
+
             if tag:
                 queryset = queryset.filter(tags=tag)
-        
+
+            # Фильтр по дате публикации
+            if date_from:
+                queryset = queryset.filter(published_at__date__gte=date_from)
+            if date_to:
+                queryset = queryset.filter(published_at__date__lte=date_to)
+
+            if query:
+                queryset = self._search(queryset, query)
+
+            return queryset.order_by(sort_by)
+
         return queryset
-    
+
+    def _search(self, queryset, query):
+        if connection.vendor == 'postgresql':
+            vector = (
+                SearchVector('title', weight='A') +
+                SearchVector('excerpt', weight='B') +
+                SearchVector('content', weight='B') +
+                SearchVector('category__name', weight='C') +
+                SearchVector('tags__name', weight='C')
+            )
+            search_query = SearchQuery(query)
+            return queryset.annotate(rank=SearchRank(vector, search_query)) \
+                        .filter(rank__gte=0.01) \
+                        .distinct()
+        # Fallback for SQLite / MySQL
+        return queryset.filter(
+            Q(title__icontains=query) |
+            Q(excerpt__icontains=query) |
+            Q(content__icontains=query) |
+            Q(category__name__icontains=query) |
+            Q(tags__name__icontains=query)
+        ).distinct()
+    def get(self, request, *args, **kwargs):
+        if 'page' in request.GET:   
+            get_copy = request.GET.copy()
+            get_copy.pop('page')
+            request.GET = get_copy
+        return super().get(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['search_form'] = ArticleSearchForm(self.request.GET)
+        context['search_form'] = ArticleSearchForm(self.request.GET or None)
         context['categories'] = Category.objects.filter(is_active=True)
         context['featured_articles'] = Article.objects.published().filter(is_featured=True)[:3]
         return context

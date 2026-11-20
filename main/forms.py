@@ -181,6 +181,8 @@ class CategoryForm(forms.ModelForm):
         return slug
 
 
+
+
 class TagForm(forms.ModelForm):
     """Form for creating and editing tags."""
     
@@ -219,9 +221,16 @@ class TagForm(forms.ModelForm):
         return slug
 
 
+
 class ArticleSearchForm(forms.Form):
-    """Form for searching articles."""
-    
+
+    SORT_CHOICES = [
+        ('-published_at', _('Newest first')),
+        ('published_at', _('Oldest first')),
+        ('title', _('Title (A-Z)')),
+        ('-title', _('Title (Z-A)')),
+    ]
+
     query = forms.CharField(
         max_length=200,
         required=False,
@@ -231,34 +240,49 @@ class ArticleSearchForm(forms.Form):
             'type': 'search'
         })
     )
-    
+
     category = forms.ModelChoiceField(
         queryset=Category.objects.filter(is_active=True),
         required=False,
         empty_label=_('All categories'),
-        widget=forms.Select(attrs={
-            'class': 'form-control'
-        })
+        widget=forms.Select(attrs={'class': 'form-control'})
     )
-    
+
     tag = forms.ModelChoiceField(
         queryset=Tag.objects.all(),
         required=False,
         empty_label=_('All tags'),
-        widget=forms.Select(attrs={
-            'class': 'form-control'
-        })
+        widget=forms.Select(attrs={'class': 'form-control'})
     )
-    
+
     published_only = forms.BooleanField(
         initial=True,
         required=False,
-        widget=forms.CheckboxInput(attrs={
-            'class': 'form-check-input'
-        }),
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         label=_('Published articles only')
     )
 
+    sort_by = forms.ChoiceField(
+        required=False,
+        choices=SORT_CHOICES,
+        widget=forms.Select(attrs={'class': 'form-control'})
+    )
+
+    date_from = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={
+            'class': 'form-control',
+            'type': 'date'
+        })
+    )
+
+    date_to = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={
+            'class': 'form-control',
+            'type': 'date'
+        })
+    )
 
 class ArticlePublishForm(forms.Form):
     """Simple form for publishing/unpublishing articles."""

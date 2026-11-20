@@ -19,20 +19,37 @@
             <!-- Search Form -->
             <div class="card mb-4">
                 <div class="card-body">
-                    <form method="get" class="row g-3">
-                        <div class="col-md-4">
+                    <form method="get" class="row g-3 align-items-end">
+                        <div class="col-md-3">
                             {{ search_form.query }}
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             {{ search_form.category }}
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             {{ search_form.tag }}
                         </div>
                         <div class="col-md-2">
+                            {{ search_form.date_from }}
+                        </div>
+                        <div class="col-md-2">
+                            {{ search_form.date_to }}
+                        </div>
+                        <div class="col-md-1">
                             <button type="submit" class="btn btn-outline-primary w-100">
-                                <i class="fas fa-search"></i> Поиск
+                                <i class="fas fa-search"></i>
                             </button>
+                        </div>
+                        <div class="col-md-4">
+                            {{ search_form.sort_by }}
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-check">
+                                {{ search_form.published_only }}
+                                <label class="form-check-label" for="{{ search_form.published_only.id_for_label }}">
+                                    {{ search_form.published_only.label }}
+                                </label>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -53,7 +70,8 @@
                                 <div class="card-body d-flex flex-column">
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         {% if article.category %}
-                                            <span class="badge" style="background-color: {{ article.category.color }}">
+                                            <span class="badge"
+                                                style="background-color: {{ article.category.color|default:'#6c757d' }};">
                                                 {{ article.category.name }}
                                             </span>
                                         {% endif %}
@@ -85,27 +103,29 @@
                 {% if is_paginated %}
                     <nav aria-label="Page navigation">
                         <ul class="pagination justify-content-center">
-                            {% if page_obj.has_previous %}
-                                <li class="page-item">
-                                    <a class="page-link" href="?page=1{% if request.GET.query %}&query={{ request.GET.query }}{% endif %}{% if request.GET.category %}&category={{ request.GET.category }}{% endif %}{% if request.GET.tag %}&tag={{ request.GET.tag }}{% endif %}">Первая</a>
-                                </li>
-                                <li class="page-item">
-                                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.query %}&query={{ request.GET.query }}{% endif %}{% if request.GET.category %}&category={{ request.GET.category }}{% endif %}{% if request.GET.tag %}&tag={{ request.GET.tag }}{% endif %}">Предыдущая</a>
-                                </li>
-                            {% endif %}
+                            {% with base=request.GET.urlencode %}
+                                {% if page_obj.has_previous %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?page=1{% if base %}&{{ base }}{% endif %}">Первая</a>
+                                    </li>
+                                    <li class="page-item">
+                                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if base %}&{{ base }}{% endif %}">Предыдущая</a>
+                                    </li>
+                                {% endif %}
 
-                            <li class="page-item active">
-                                <span class="page-link">{{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
-                            </li>
+                                <li class="page-item active">
+                                    <span class="page-link">{{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+                                </li>
 
-                            {% if page_obj.has_next %}
-                                <li class="page-item">
-                                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.query %}&query={{ request.GET.query }}{% endif %}{% if request.GET.category %}&category={{ request.GET.category }}{% endif %}{% if request.GET.tag %}&tag={{ request.GET.tag }}{% endif %}">Следующая</a>
-                                </li>
-                                <li class="page-item">
-                                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.query %}&query={{ request.GET.query }}{% endif %}{% if request.GET.category %}&category={{ request.GET.category }}{% endif %}{% if request.GET.tag %}&tag={{ request.GET.tag }}{% endif %}">Последняя</a>
-                                </li>
-                            {% endif %}
+                                {% if page_obj.has_next %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if base %}&{{ base }}{% endif %}">Следующая</a>
+                                    </li>
+                                    <li class="page-item">
+                                        <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if base %}&{{ base }}{% endif %}">Последняя</a>
+                                    </li>
+                                {% endif %}
+                            {% endwith %}
                         </ul>
                     </nav>
                 {% endif %}

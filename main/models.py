@@ -8,6 +8,24 @@ from django.utils.translation import gettext_lazy as _
 import uuid
 from django.conf import settings
 
+from django.utils.text import slugify
+
+TRANSLIT = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+    'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+    'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+    'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
+}
+
+def generate_unique_slug(model, source):
+    base = slugify(''.join(TRANSLIT.get(ch, ch) for ch in source.lower()))[:200] or 'article'
+    slug, i = base, 2
+    while model.objects.filter(slug=slug).exists():
+        slug = f'{base}-{i}'
+        i += 1
+    return slug
+
 # === Настройки сайта (Singleton) ===
 
 class SiteSettings(models.Model):
@@ -250,17 +268,19 @@ class Article(models.Model):
         return self.title
         
     def save(self, *args, **kwargs):
+        # Генерируем slug только если его ещё нет
         if not self.slug:
-            self.slug = slugify(self.title)
-            
+            self.slug = generate_unique_slug(Article, self.title)
+
+        # Автозаполнение excerpt, если пусто
         if not self.excerpt and self.content:
-            # ИСПРАВЛЕНИЕ: Безопасное удаление тегов с помощью встроенного парсера Django
             clean_content = strip_tags(self.content).strip()
-            self.excerpt = clean_content[:500] + "..." if len(clean_content) > 500 else clean_content
-            
+            self.excerpt = (clean_content[:500] + "...") if len(clean_content) > 500 else clean_content
+
+        # Автозаполнение meta_description, если пусто
         if not self.meta_description and self.excerpt:
             self.meta_description = self.excerpt[:160]
-            
+
         super().save(*args, **kwargs)
 
     def delete(self, using=None, keep_parents=False, soft=True):
