@@ -1,4 +1,5 @@
-from django.http import HttpResponse, JsonResponse, Http404
+from django.http import HttpResponse, JsonResponse, Http404, HttpResponseForbidden
+import json
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
@@ -16,8 +17,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 
-from .models import Article, Comment, Category, Tag, Page, Event, BugReport
-from .forms import ArticleForm, CategoryForm, TagForm, ArticleSearchForm, ArticlePublishForm, UserProfileForm, BugReportForm
+from .models import Article, Comment, Category, Tag, Page, Event, BugReport, EditablePageContent, SiteSettings
+from .forms import ArticleForm, CategoryForm, TagForm, ArticleSearchForm, ArticlePublishForm, UserProfileForm, BugReportForm, RegistrationForm
 
 
 from django.db import connection
@@ -40,14 +41,28 @@ def search_view(request):
     
     return render(request, 'main/search_results.html', {'results': results, 'query': query})
 
-@login_required
 def add_comment(request, slug):
-    if request.method == 'POST':
-        article = get_object_or_404(Article, slug=slug)
-        text = request.POST.get('text')
-        if text:
-            # Комментарий создается неодобренным (премодерация)
-            Comment.objects.create(article=article, author=request.user, text=text)
+    if request.method != 'POST':
+        return redirect('main:article_detail', slug=slug)
+
+    site_settings = SiteSettings.load()
+    if site_settings.comments_require_login and not request.user.is_authenticated:
+        messages.error(request, 'Оставлять комментарии могут только зарегистрированные пользователи.')
+        return redirect('main:login')
+
+    article = get_object_or_404(Article, slug=slug)
+    text = (request.POST.get('text') or '').strip()
+    if text:
+        Comment.objects.create(
+            article=article,
+            author=request.user if request.user.is_authenticated else None,
+            text=text,
+            is_approved=not site_settings.comment_moderation_enabled,
+        )
+        if site_settings.comment_moderation_enabled:
+            messages.success(request, 'Комментарий отправлен на проверку.')
+        else:
+            messages.success(request, 'Комментарий опубликован.')
     return redirect(article.get_absolute_url())
 
 
@@ -92,6 +107,58 @@ def page_detail(request, slug):
         
     return render(request, template_name, {'page': page})
 
+
+@login_required
+@require_POST
+def page_content_update(request, slug):
+    """Save inline page content from the staff-only public-page toolbar."""
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Редактирование страницы доступно только администраторам.")
+
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'detail': 'Некорректные данные.'}, status=400)
+
+    content = payload.get('content')
+    if not isinstance(content, str):
+        return JsonResponse({'detail': 'Содержание страницы обязательно.'}, status=400)
+
+    page = get_object_or_404(Page, slug=slug)
+    page.content = content
+    page.save(update_fields=['content', 'updated_at'])
+    return JsonResponse({'ok': True, 'updated_at': page.updated_at.isoformat()})
+
+
+@login_required
+@require_POST
+def inline_page_content_save(request):
+    """Persist a staff member's in-place edits for the current public URL."""
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Редактирование страницы доступно только администраторам.")
+
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'detail': 'Некорректные данные.'}, status=400)
+
+    path = payload.get('path')
+    content = payload.get('content')
+    if (
+        not isinstance(path, str)
+        or not path.startswith('/')
+        or len(path) > 500
+        or path.startswith('/admin/')
+        or not isinstance(content, str)
+    ):
+        return JsonResponse({'detail': 'Некорректные данные страницы.'}, status=400)
+
+    editable_page, _ = EditablePageContent.objects.update_or_create(
+        path=path,
+        defaults={'content': content, 'updated_by': request.user},
+    )
+    return JsonResponse({'ok': True, 'updated_at': editable_page.updated_at.isoformat()})
+
 def login_page(request):
     if request.user.is_authenticated:
         return redirect('main:profile')
@@ -108,6 +175,23 @@ def login_page(request):
             messages.error(request, 'Неверное имя пользователя или пароль')
     
     return render(request, 'accounts/login.html')
+
+
+def register_page(request):
+    if request.user.is_authenticated:
+        return redirect('main:profile')
+
+    if not SiteSettings.load().registration_enabled:
+        messages.error(request, 'Регистрация новых пользователей временно отключена.')
+        return redirect('main:login')
+
+    form = RegistrationForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        user = form.save()
+        login(request, user)
+        messages.success(request, 'Регистрация успешно завершена.')
+        return redirect('main:home')
+    return render(request, 'accounts/register.html', {'form': form})
 
 def logout_view(request):
     logout(request)

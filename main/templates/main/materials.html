@@ -8,6 +8,7 @@
     <div class="col-12">
         <h1 class="fw-bold mb-4">{{ page.title|default:"Материалы" }}</h1>
         
+        <div data-page-content>
         {% if page and page.content %}
             <div class="content-richtext">
                 {{ page.content|safe }}
@@ -53,6 +54,7 @@
                 </button>
             </div>
         {% endif %}
+        </div>
     </div>
 </div>
 {% endblock %}

@@ -186,3 +186,19 @@ body {
 .profile-menu a:hover {
     background: rgba(128,128,128,.1);
 }
+/* Staff-only toolbar for editing public pages in place. */
+.inline-admin-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1040;
+    background: #155b9d;
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.inline-page-editing {
+    outline: 2px dashed #0d6efd;
+    outline-offset: 8px;
+    border-radius: 0.5rem;
+    min-height: 4rem;
+}

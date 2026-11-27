@@ -10,6 +10,7 @@ urlpatterns =[
     
     # Авторизация и профиль
     path('accounts/login/', views.login_page, name='login'),
+    path('accounts/register/', views.register_page, name='register'),
     path('accounts/logout/', views.logout_view, name='logout'),
     path('accounts/profile/', views.profile_view, name="profile"),
 
@@ -66,6 +67,10 @@ urlpatterns =[
 
     # Bug report
     path('report-bug/', views.report_bug, name='report_bug'),
+
+    # Inline editing of public pages (staff only)
+    path('pages/<slug:slug>/content/', views.page_content_update, name='page_content_update'),
+    path('inline-editor/save/', views.inline_page_content_save, name='inline_page_content_save'),
 
     # Динамические страницы (ДОЛЖНЫ БЫТЬ В САМОМ КОНЦЕ!)
     path('<slug:slug>/', views.page_detail, name='page_detail'),

@@ -35,6 +35,15 @@ class SiteSettings(models.Model):
     maintenance_message = models.TextField(blank=True, default="Сайт находится на техническом обслуживании.", verbose_name="Сообщение при обслуживании")
     allowed_admin_ips = models.TextField(blank=True, help_text="IP-адреса через запятую. Если пусто - доступ открыт всем.", verbose_name="Разрешенные IP для админки")
     footer_text = models.TextField(blank=True, default="Официальный сайт Ядерного общества", verbose_name="Текст футера")
+    registration_enabled = models.BooleanField(default=True, verbose_name="Разрешить регистрацию")
+    comments_require_login = models.BooleanField(
+        default=True,
+        verbose_name="Разрешать комментарии только зарегистрированным пользователям",
+    )
+    comment_moderation_enabled = models.BooleanField(
+        default=True,
+        verbose_name="Включить премодерацию комментариев",
+    )
     
     class Meta:
         verbose_name = "Настройки сайта"
@@ -48,6 +57,28 @@ class SiteSettings(models.Model):
     def load(cls):
         obj, created = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class EditablePageContent(models.Model):
+    """Saved visual-editor markup for a public URL."""
+    path = models.CharField(max_length=500, unique=True, verbose_name="Адрес страницы")
+    content = models.TextField(verbose_name="Сохранённое содержимое")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="Последнее изменение",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Обновлено")
+
+    class Meta:
+        verbose_name = "Содержимое страницы"
+        verbose_name_plural = "Содержимое страниц"
+        ordering = ('path',)
+
+    def __str__(self):
+        return self.path
 
 
 # === Пользователи ===
@@ -153,6 +184,7 @@ class Page(models.Model):
     """Динамические страницы (О нас, Образование, Атомная отрасль и т.д.)"""
     title = models.CharField(max_length=200, verbose_name="Заголовок страницы")
     slug = models.SlugField(max_length=200, unique=True, verbose_name="URL (slug)")
+    content = models.TextField(blank=True, verbose_name="Содержание (HTML)")
     
     meta_description = models.CharField(max_length=160, blank=True, verbose_name="Мета-описание")
     is_active = models.BooleanField(

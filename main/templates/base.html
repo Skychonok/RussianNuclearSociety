@@ -116,7 +116,27 @@
         </div>
     </nav>
 
-    <main class="container mt-5">
+    {% if user.is_staff %}
+    <section class="inline-admin-toolbar" data-inline-editor data-save-url="{% url 'main:inline_page_content_save' %}">
+        <div class="container d-flex flex-wrap align-items-center gap-2 py-2">
+            <strong class="me-auto"><i class="fas fa-pen-to-square"></i> Режим администратора</strong>
+            {% csrf_token %}
+            <span class="small" data-edit-status>Редактор выключен</span>
+            <button type="button" class="btn btn-sm btn-light" data-edit-start>Редактировать</button>
+            <button type="button" class="btn btn-sm btn-outline-light d-none" data-edit-heading>+ Заголовок</button>
+            <button type="button" class="btn btn-sm btn-outline-light d-none" data-edit-paragraph>+ Текст</button>
+            <button type="button" class="btn btn-sm btn-outline-light d-none" data-edit-bold><strong>Ж</strong></button>
+            <button type="button" class="btn btn-sm btn-success d-none" data-edit-save>Сохранить</button>
+            <button type="button" class="btn btn-sm btn-outline-light d-none" data-edit-cancel>Отмена</button>
+            <a class="btn btn-sm btn-light" href="{% url 'admin:index' %}">Открыть админку</a>
+        </div>
+    </section>
+    {% endif %}
+
+    <main class="container mt-5" data-inline-page-content>
+        {% if inline_page_content %}
+            {{ inline_page_content.content|safe }}
+        {% else %}
         <!-- Блок-контейнер для управления макетом страниц (с или без сайдбара) -->
         {% block main_container %}
         <div class="row">
@@ -147,6 +167,7 @@
             </div>
         </div>
         {% endblock %}
+        {% endif %}
     </main>
 
     <footer class="footer-custom mt-5">
@@ -175,6 +196,92 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+
+        // =========================
+        // VISUAL PAGE EDITOR (staff only)
+        // =========================
+        const editorToolbar = document.querySelector('[data-inline-editor]');
+        const editableContent = document.querySelector('[data-inline-page-content]');
+        if (editorToolbar && editableContent) {
+            const startButton = editorToolbar.querySelector('[data-edit-start]');
+            const saveButton = editorToolbar.querySelector('[data-edit-save]');
+            const cancelButton = editorToolbar.querySelector('[data-edit-cancel]');
+            const headingButton = editorToolbar.querySelector('[data-edit-heading]');
+            const paragraphButton = editorToolbar.querySelector('[data-edit-paragraph]');
+            const boldButton = editorToolbar.querySelector('[data-edit-bold]');
+            const status = editorToolbar.querySelector('[data-edit-status]');
+            let originalContent = '';
+
+            const csrfToken = editorToolbar.querySelector('[name=csrfmiddlewaretoken]').value;
+
+            const setEditing = (editing) => {
+                editableContent.contentEditable = editing ? 'true' : 'false';
+                editableContent.classList.toggle('inline-page-editing', editing);
+                startButton.classList.toggle('d-none', editing);
+                saveButton.classList.toggle('d-none', !editing);
+                cancelButton.classList.toggle('d-none', !editing);
+                headingButton.classList.toggle('d-none', !editing);
+                paragraphButton.classList.toggle('d-none', !editing);
+                boldButton.classList.toggle('d-none', !editing);
+            };
+
+            const insertBlock = (html) => {
+                editableContent.focus();
+                const selection = window.getSelection();
+                const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+                if (range && editableContent.contains(range.commonAncestorContainer)) {
+                    range.deleteContents();
+                    const fragment = range.createContextualFragment(html);
+                    range.insertNode(fragment);
+                } else {
+                    editableContent.insertAdjacentHTML('beforeend', html);
+                }
+                status.textContent = 'Изменения ещё не сохранены';
+            };
+
+            startButton.addEventListener('click', () => {
+                originalContent = editableContent.innerHTML;
+                setEditing(true);
+                editableContent.focus();
+                status.textContent = 'Можно менять текст, удалять блоки и добавлять новые';
+            });
+
+            headingButton.addEventListener('click', () => insertBlock('<h2>Новый заголовок</h2>'));
+            paragraphButton.addEventListener('click', () => insertBlock('<p>Новый текст</p>'));
+            boldButton.addEventListener('click', () => document.execCommand('bold'));
+
+            cancelButton.addEventListener('click', () => {
+                editableContent.innerHTML = originalContent;
+                setEditing(false);
+                status.textContent = 'Изменения отменены';
+            });
+
+            saveButton.addEventListener('click', async () => {
+                saveButton.disabled = true;
+                status.textContent = 'Сохраняем…';
+                try {
+                    const response = await fetch(editorToolbar.dataset.saveUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken,
+                        },
+                        body: JSON.stringify({
+                            path: window.location.pathname,
+                            content: editableContent.innerHTML,
+                        }),
+                    });
+                    if (!response.ok) throw new Error('save failed');
+                    originalContent = editableContent.innerHTML;
+                    setEditing(false);
+                    status.textContent = 'Изменения сохранены';
+                } catch (error) {
+                    status.textContent = 'Не удалось сохранить. Попробуйте ещё раз.';
+                } finally {
+                    saveButton.disabled = false;
+                }
+            });
+        }
 
         // =========================
         // THEME SWITCH

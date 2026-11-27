@@ -28,12 +28,14 @@
 <div class="mt-5">
     <h3 class="fw-bold mb-4">Комментарии ({{ article.comments.count }})</h3>
     
-    {% if user.is_authenticated %}
+    {% if user.is_authenticated or not site_settings.comments_require_login %}
         <form method="post" action="{% url 'main:add_comment' article.slug %}" class="mb-5">
             {% csrf_token %}
             <textarea name="text" rows="3" class="form-control form-control-custom mb-3" placeholder="Написать комментарий..." required></textarea>
             <button type="submit" class="btn btn-outline-custom px-4 rounded-3">Отправить</button>
+            {% if site_settings.comment_moderation_enabled %}
             <div class="form-text text-warning mt-2"><i class="fas fa-info-circle"></i> Комментарий появится после проверки модератором.</div>
+            {% endif %}
         </form>
     {% else %}
         <div class="alert alert-secondary rounded-3" style="background: var(--widget-bg); border:none; color: var(--text-main);">

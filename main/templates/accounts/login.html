@@ -30,6 +30,11 @@
                         </div>
                         <button class="btn btn-primary w-100 py-2" type="submit">Войти</button>
                         <a href="{% url 'main:password_reset' %}">Забыли пароль?</a>
+                        {% if site_settings.registration_enabled %}
+                        <div class="mt-3 text-center">
+                            Нет учётной записи? <a href="{% url 'main:register' %}">Зарегистрироваться</a>
+                        </div>
+                        {% endif %}
                     </form>
                 </div>
             </div>

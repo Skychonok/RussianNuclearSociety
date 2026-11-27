@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.utils import timezone
 
 from .tasks import send_article_newsletter, send_email_task
 
@@ -14,8 +15,43 @@ from .models import (
     Comment,
     Page,
     Event,
-    EmailCampaign
+    EmailCampaign,
+    EditablePageContent,
 )
+
+
+@admin.action(description="Активировать выбранных пользователей")
+def activate_users(modeladmin, request, queryset):
+    queryset.update(is_active=True)
+
+
+@admin.action(description="Деактивировать выбранных пользователей")
+def deactivate_users(modeladmin, request, queryset):
+    # Не даём администратору случайно отключить собственную учётную запись.
+    queryset.exclude(pk=request.user.pk).update(is_active=False)
+
+
+@admin.action(description="Опубликовать выбранные материалы")
+def publish_articles(modeladmin, request, queryset):
+    queryset.filter(is_deleted=False).update(
+        is_published=True,
+        published_at=timezone.now(),
+    )
+
+
+@admin.action(description="Снять выбранные материалы с публикации")
+def unpublish_articles(modeladmin, request, queryset):
+    queryset.update(is_published=False, published_at=None)
+
+
+@admin.action(description="Одобрить выбранные комментарии")
+def approve_comments(modeladmin, request, queryset):
+    queryset.update(is_approved=True)
+
+
+@admin.action(description="Снять одобрение с выбранных комментариев")
+def unapprove_comments(modeladmin, request, queryset):
+    queryset.update(is_approved=False)
 
 
 # -----------------------------
@@ -92,7 +128,7 @@ class EmailCampaignAdmin(admin.ModelAdmin):
 @admin.register(User)
 class CustomUserAdmin(DjangoUserAdmin):
 
-    actions = [send_email_action]
+    actions = [send_email_action, activate_users, deactivate_users]
 
     fieldsets = DjangoUserAdmin.fieldsets + (
         ('Дополнительная информация', {
@@ -114,6 +150,9 @@ class CustomUserAdmin(DjangoUserAdmin):
         'is_active',
         'newsletter_subscribed'
     )
+
+    search_fields = ('username', 'email', 'nickname')
+    ordering = ('username',)
 
 
 # -----------------------------
@@ -143,8 +182,34 @@ class EventAdmin(TinyMCEAdminMixin, admin.ModelAdmin):
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
 
+    fieldsets = (
+        ('Основные настройки', {
+            'fields': ('title', 'footer_text'),
+        }),
+        ('Обслуживание и доступ', {
+            'fields': ('maintenance_mode', 'maintenance_message', 'allowed_admin_ips'),
+        }),
+        ('Регистрация и комментарии', {
+            'fields': (
+                'registration_enabled',
+                'comments_require_login',
+                'comment_moderation_enabled',
+            ),
+        }),
+    )
+
     def has_add_permission(self, request):
         return False if self.model.objects.count() > 0 else super().has_add_permission(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(EditablePageContent)
+class EditablePageContentAdmin(admin.ModelAdmin):
+    list_display = ('path', 'updated_by', 'updated_at')
+    search_fields = ('path',)
+    readonly_fields = ('updated_at',)
 
 
 # -----------------------------
@@ -166,6 +231,17 @@ class CategoryAdmin(admin.ModelAdmin):
     list_editable = ('is_active',)
     prepopulated_fields = {'slug': ('name',)}
 
+
+# -----------------------------
+# TAGS
+# -----------------------------
+@admin.register(Tag)
+class TagAdmin(admin.ModelAdmin):
+    list_display = ('name', 'slug', 'created_at')
+    search_fields = ('name', 'slug')
+    prepopulated_fields = {'slug': ('name',)}
+    ordering = ('name',)
+
 # -----------------------------
 # BANNER
 # -----------------------------
@@ -183,6 +259,8 @@ class CommentAdmin(admin.ModelAdmin):
     list_display = ('article', 'author', 'created_at', 'is_approved')
     list_editable = ('is_approved',)
     list_filter = ('is_approved', 'created_at')
+    search_fields = ('article__title', 'author__username', 'text')
+    actions = [approve_comments, unapprove_comments]
 
 
 # -----------------------------
@@ -210,8 +288,14 @@ class ArticleAdmin(TinyMCEAdminMixin, admin.ModelAdmin):
 
     search_fields = (
         'title',
-        'content'
+        'content',
+        'excerpt',
+        'author__username',
     )
+
+    list_select_related = ('author', 'category')
+    filter_horizontal = ('tags',)
+    actions = [publish_articles, unpublish_articles]
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)

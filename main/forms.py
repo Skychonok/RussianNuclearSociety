@@ -1,11 +1,23 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import slugify
 
 from .models import Article, Category, Tag, BugReport
 
 User = get_user_model()
+
+
+class RegistrationForm(UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ('username', 'email')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs['class'] = 'form-control'
 
 class UserProfileForm(forms.ModelForm):
     """Форма для обновления профиля с валидацией уникальности и полей"""
