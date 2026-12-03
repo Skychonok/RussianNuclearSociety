@@ -1,11 +1,10 @@
-from .models import SiteSettings, Banner, Category, EditablePageContent
+from .models import SiteSettings, Banner, MenuItem, EditablePageContent
 from django.utils import timezone
 
 def global_site_context(request):
     try:
         settings = SiteSettings.load()
-        main_menu = Category.objects.filter(
-            is_active=True,
+        main_menu = MenuItem.objects.filter(
             parent=None
         ).prefetch_related('children')
 
