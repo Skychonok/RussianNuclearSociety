@@ -18,7 +18,7 @@ def send_article_newsletter(self, article_id):
     ).exclude(email="")
 
     if not subscribers.exists():
-        return "No subscribers"
+        return {"article_id": article_id, "sent": 0, "failed": 0}
 
     article_url = f"http://localhost:8000/articles/{article.slug}/"
 
@@ -59,9 +59,10 @@ def send_article_newsletter(self, article_id):
             failed += 1
             continue
 
-    Article.objects.filter(pk=article_id).update(
-        newsletter_sent=True
-    )
+    # Не считаем рассылку отправленной, пока хотя бы одно письмо не ушло.
+    # Благодаря этому ошибку SMTP можно исправить и повторить публикацию.
+    if sent:
+        Article.objects.filter(pk=article_id).update(newsletter_sent=True)
 
     return {
         "article_id": article_id,

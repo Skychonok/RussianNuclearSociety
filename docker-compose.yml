@@ -20,6 +20,7 @@
 
   web:
     build: .
+    working_dir: /app
     command: uvicorn rns.asgi:application --host 0.0.0.0 --port 8000 --reload
     volumes:
       - .:/app
@@ -27,6 +28,12 @@
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/rns_db
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY}
+      ALLOWED_HOSTS: "*"
+      PYTHONPATH: /app
     depends_on:
       db:
         condition: service_healthy
@@ -35,11 +42,17 @@
 
   celery:
     build: .
-    command: celery -A rns worker -l info
+    working_dir: /app
+    command: celery -A rns.celery:app worker -l info
     volumes:
       - .:/app
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/rns_db
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      PYTHONPATH: /app
     depends_on:
       db:
         condition: service_healthy

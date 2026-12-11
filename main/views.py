@@ -374,7 +374,11 @@ class ArticleCreateView(LoginRequiredMixin, CreateView):
     
     def form_valid(self, form):
         form.instance.author = self.request.user
-        messages.success(self.request, 'Статья успешно создана!')
+        if self.request.POST.get('action') == 'save_draft':
+            form.instance.is_published = False
+            messages.success(self.request, 'Черновик статьи сохранён!')
+        else:
+            messages.success(self.request, 'Статья успешно создана!')
         return super().form_valid(form)
     
     def get_success_url(self):
@@ -393,7 +397,11 @@ class ArticleUpdateView(LoginRequiredMixin, ArticleAuthorOrManagerMixin, UpdateV
         return kwargs
     
     def form_valid(self, form):
-        messages.success(self.request, 'Статья успешно обновлена!')
+        if self.request.POST.get('action') == 'save_draft':
+            form.instance.is_published = False
+            messages.success(self.request, 'Статья сохранена как черновик!')
+        else:
+            messages.success(self.request, 'Статья успешно обновлена!')
         return super().form_valid(form)
     
     def get_success_url(self):

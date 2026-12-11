@@ -162,7 +162,9 @@ class CustomUserAdmin(DjangoUserAdmin):
 class PageAdmin(TinyMCEAdminMixin, admin.ModelAdmin):
     list_display = ('title', 'slug', 'is_active', 'updated_at')
     prepopulated_fields = {'slug': ('title',)}
-    search_fields = ('title', 'content')
+    # У Page нет обязательного поля content: поиск должен работать для
+    # любой версии модели и не падать при поисковом запросе.
+    search_fields = ('title', 'slug', 'meta_description')
     list_filter = ('is_active',)
     list_editable = ('is_active',)
 
@@ -298,11 +300,14 @@ class ArticleAdmin(TinyMCEAdminMixin, admin.ModelAdmin):
     actions = [publish_articles, unpublish_articles]
 
     def save_model(self, request, obj, form, change):
+        was_published = False
+        if change:
+            was_published = Article.objects.filter(pk=obj.pk, is_published=True).exists()
+
         super().save_model(request, obj, form, change)
 
-        if obj.is_published and not obj.newsletter_sent:
+        # Рассылка нужна только при первой публикации. Повторное сохранение
+        # статьи не должно поставить такую же задачу во второй раз.
+        if obj.is_published and not was_published and not obj.newsletter_sent:
             send_article_newsletter.delay(obj.pk)
-
-            obj.newsletter_sent = True
-            obj.save(update_fields=["newsletter_sent"])
 
